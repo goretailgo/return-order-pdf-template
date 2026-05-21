@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!--
+        The address block in the top-right of all reports is rendered by
+        web.address_layout. Hide it ONLY for stock.picking reports
+        (delivery slips, receipts, returns) by wrapping the address div
+        in a t-if condition.
+    -->
+    <template id="address_layout_hide_for_picking"
+              inherit_id="web.address_layout">
+        <xpath expr="//div[@t-if='address']" position="attributes">
+            <attribute name="t-if">address and not (o and o._name == 'stock.picking')</attribute>
+        </xpath>
+    </template>
+</odoo>

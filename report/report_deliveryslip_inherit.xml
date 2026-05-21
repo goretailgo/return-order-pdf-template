@@ -1,0 +1,253 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="report_delivery_document_inherit_return_po"
+              inherit_id="stock.report_delivery_document">
+
+        <xpath expr="//div[hasclass('page')]" position="replace">
+            <div class="page">
+
+                <!-- Force-hide the top-right address block via injected CSS that
+                     applies to the entire HTML document (wkhtmltopdf respects this) -->
+                <style type="text/css">
+                    div[name="company_address"],
+                    .o_company_address_complete,
+                    .o_company_address {
+                        display: none !important;
+                        visibility: hidden !important;
+                        height: 0 !important;
+                        max-height: 0 !important;
+                        overflow: hidden !important;
+                        opacity: 0 !important;
+                        position: absolute !important;
+                        left: -9999px !important;
+                    }
+                </style>
+
+                <t t-set="is_return_picking" t-value="(o.picking_type_id and o.picking_type_id.code == 'outgoing' and o.location_dest_id and o.location_dest_id.usage == 'supplier') or (o.origin and 'Return of' in (o.origin or ''))"/>
+
+                <!-- CENTERED COMPANY LOGO + TITLE -->
+                <div class="text-center" style="margin-bottom:20px;">
+                    <div t-if="o.company_id.logo" style="margin-bottom:10px;">
+                        <img t-att-src="image_data_uri(o.company_id.logo)"
+                             style="max-height:90px; max-width:280px;"
+                             alt="Company Logo"/>
+                    </div>
+                    <h2 style="margin:0; font-weight:600;">
+                        <span t-if="o.picking_type_code == 'incoming'">Goods Receipt</span>
+                        <span t-elif="o.picking_type_code == 'outgoing' and is_return_picking">Return Delivery / Credit Note</span>
+                        <span t-elif="o.picking_type_code == 'outgoing'">Delivery Order</span>
+                        <span t-else="">Internal Transfer</span>
+                        -
+                        <span t-field="o.name"/>
+                    </h2>
+                    <div style="font-size:12px; color:#555; margin-top:4px;">
+                        <span t-field="o.company_id.name"/>
+                    </div>
+                </div>
+
+                <!-- META ROW -->
+                <div class="row mb-3" style="border-top:2px solid #333; border-bottom:1px solid #ccc; padding:6px 0;">
+                    <div class="col-8">
+                        <div t-if="o.origin">
+                            <strong>Source Document: </strong>
+                            <span t-field="o.origin"/>
+                        </div>
+                        <div t-if="o.state">
+                            <strong>Status: </strong>
+                            <span t-field="o.state"/>
+                        </div>
+                    </div>
+                    <div class="col-4 text-end">
+                        <img t-if="o.name"
+                             t-att-src="'/report/barcode/?barcode_type=Code128&amp;value=%s&amp;width=400&amp;height=80' % o.name"
+                             style="max-width:100%; height:50px;" alt="Barcode"/>
+                        <div style="font-size:10px;"><span t-field="o.name"/></div>
+                    </div>
+                </div>
+
+                <!-- COMPANY (FROM) and VENDOR (TO) BLOCKS -->
+                <div class="row mb-3">
+                    <div class="col-6">
+                        <h4 style="border-bottom:1px solid #888; padding-bottom:4px;">From (Company)</h4>
+                        <strong><span t-field="o.company_id.name"/></strong><br/>
+                        <div t-if="o.company_id.partner_id">
+                            <span t-field="o.company_id.partner_id"
+                                  t-options='{"widget": "contact", "fields": ["address"], "no_marker": true}'/>
+                        </div>
+                        <t t-if="o.company_id.partner_id and 'phone' in o.company_id.partner_id._fields and o.company_id.partner_id.phone">
+                            <div><strong>Phone: </strong><span t-field="o.company_id.partner_id.phone"/></div>
+                        </t>
+                        <t t-if="o.company_id.partner_id and 'email' in o.company_id.partner_id._fields and o.company_id.partner_id.email">
+                            <div><strong>Email: </strong><span t-field="o.company_id.partner_id.email"/></div>
+                        </t>
+                        <t t-if="o.company_id.partner_id and 'website' in o.company_id.partner_id._fields and o.company_id.partner_id.website">
+                            <div><strong>Website: </strong><span t-field="o.company_id.partner_id.website"/></div>
+                        </t>
+                        <t t-if="o.company_id.partner_id and 'vat' in o.company_id.partner_id._fields and o.company_id.partner_id.vat">
+                            <div><strong>GSTIN / VAT: </strong><span t-field="o.company_id.partner_id.vat"/></div>
+                        </t>
+                        <t t-if="o.company_id.partner_id and 'l10n_in_pan' in o.company_id.partner_id._fields and o.company_id.partner_id.l10n_in_pan">
+                            <div><strong>PAN: </strong><span t-field="o.company_id.partner_id.l10n_in_pan"/></div>
+                        </t>
+                        <t t-if="o.company_id.partner_id and 'l10n_in_gst_treatment' in o.company_id.partner_id._fields and o.company_id.partner_id.l10n_in_gst_treatment">
+                            <div><strong>GST Treatment: </strong><span t-field="o.company_id.partner_id.l10n_in_gst_treatment"/></div>
+                        </t>
+                    </div>
+
+                    <div class="col-6">
+                        <h4 style="border-bottom:1px solid #888; padding-bottom:4px;">
+                            <span t-if="o.picking_type_code == 'outgoing' and is_return_picking">To (Vendor - Return)</span>
+                            <span t-elif="o.picking_type_code == 'incoming'">From (Vendor)</span>
+                            <span t-else="">To (Partner)</span>
+                        </h4>
+                        <t t-if="o.partner_id">
+                            <strong><span t-field="o.partner_id.name"/></strong><br/>
+                            <span t-field="o.partner_id"
+                                  t-options='{"widget": "contact", "fields": ["address"], "no_marker": true}'/>
+                            <t t-if="'phone' in o.partner_id._fields and o.partner_id.phone">
+                                <div><strong>Phone: </strong><span t-field="o.partner_id.phone"/></div>
+                            </t>
+                            <t t-if="'email' in o.partner_id._fields and o.partner_id.email">
+                                <div><strong>Email: </strong><span t-field="o.partner_id.email"/></div>
+                            </t>
+                            <t t-if="'vat' in o.partner_id._fields and o.partner_id.vat">
+                                <div><strong>GSTIN / VAT: </strong><span t-field="o.partner_id.vat"/></div>
+                            </t>
+                            <t t-if="'l10n_in_pan' in o.partner_id._fields and o.partner_id.l10n_in_pan">
+                                <div><strong>PAN: </strong><span t-field="o.partner_id.l10n_in_pan"/></div>
+                            </t>
+                            <t t-if="'l10n_in_gst_treatment' in o.partner_id._fields and o.partner_id.l10n_in_gst_treatment">
+                                <div><strong>GST Treatment: </strong><span t-field="o.partner_id.l10n_in_gst_treatment"/></div>
+                            </t>
+                        </t>
+                        <t t-else=""><em>No partner set</em></t>
+                    </div>
+                </div>
+
+                <!-- META TABLE -->
+                <table class="table table-sm table-bordered mb-3" style="font-size:12px;">
+                    <thead style="background-color:#f2f2f2;">
+                        <tr>
+                            <th>Source Order</th>
+                            <th>Operation Type</th>
+                            <th>Warehouse / Location</th>
+                            <th>Scheduled Date</th>
+                            <th>Effective Date</th>
+                            <th>Created By</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><span t-field="o.origin"/></td>
+                            <td><span t-field="o.picking_type_id.name"/></td>
+                            <td>
+                                <span t-field="o.location_id.complete_name"/>
+                                <t t-if="o.location_dest_id"> -&gt; <span t-field="o.location_dest_id.complete_name"/></t>
+                            </td>
+                            <td><span t-field="o.scheduled_date" t-options='{"widget": "datetime"}'/></td>
+                            <td t-if="'date_done' in o._fields and o.date_done"><span t-field="o.date_done" t-options='{"widget": "datetime"}'/></td>
+                            <td t-else="">-</td>
+                            <td><span t-field="o.user_id.name"/></td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <!-- LINKED PO -->
+                <t t-if="'purchase_id' in o._fields and o.purchase_id">
+                    <div class="mb-3" style="border:1px solid #ccc; padding:8px; background:#fafafa;">
+                        <h5 style="margin-top:0;">Linked Purchase Order</h5>
+                        <div class="row">
+                            <div class="col-3"><strong>PO Number:</strong><br/><span t-field="o.purchase_id.name"/></div>
+                            <div class="col-3"><strong>PO Date:</strong><br/>
+                                <span t-field="o.purchase_id.date_order" t-options='{"widget": "datetime"}'/>
+                            </div>
+                            <div class="col-3"><strong>Buyer:</strong><br/><span t-field="o.purchase_id.user_id.name"/></div>
+                            <div class="col-3"><strong>PO Total:</strong><br/>
+                                <span t-esc="'%.2f' % (o.purchase_id.amount_total or 0.0)"/>
+                                <t t-if="o.purchase_id.currency_id"> <span t-field="o.purchase_id.currency_id.name"/></t>
+                            </div>
+                        </div>
+                        <div t-if="o.purchase_id.partner_ref" class="mt-1">
+                            <strong>Vendor Reference: </strong><span t-field="o.purchase_id.partner_ref"/>
+                        </div>
+                    </div>
+                </t>
+
+                <!-- PRODUCT LINES -->
+                <h5>Products</h5>
+                <table class="table table-sm table-bordered" style="font-size:12px;">
+                    <thead style="background-color:#f2f2f2;">
+                        <tr>
+                            <th style="width:5%;">#</th>
+                            <th>Product</th>
+                            <th>Description</th>
+                            <th>HSN/SAC</th>
+                            <th class="text-end">Demand</th>
+                            <th class="text-end">Done Qty</th>
+                            <th>UoM</th>
+                            <th>From</th>
+                            <th>To</th>
+                            <th>Lot / Serial</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <t t-set="idx" t-value="0"/>
+                        <t t-foreach="o.move_ids" t-as="move">
+                            <t t-set="idx" t-value="idx + 1"/>
+                            <tr>
+                                <td><span t-esc="idx"/></td>
+                                <td>
+                                    <t t-if="move.product_id.default_code">
+                                        <strong>[<span t-field="move.product_id.default_code"/>]</strong>
+                                    </t>
+                                    <span t-field="move.product_id.name"/>
+                                </td>
+                                <td><span t-field="move.description_picking"/></td>
+                                <td>
+                                    <t t-if="'l10n_in_hsn_code' in move.product_id._fields and move.product_id.l10n_in_hsn_code">
+                                        <span t-field="move.product_id.l10n_in_hsn_code"/>
+                                    </t>
+                                    <t t-elif="'hs_code' in move.product_id._fields and move.product_id.hs_code">
+                                        <span t-field="move.product_id.hs_code"/>
+                                    </t>
+                                </td>
+                                <td class="text-end"><span t-field="move.product_uom_qty"/></td>
+                                <td class="text-end"><span t-field="move.quantity"/></td>
+                                <td><span t-field="move.product_uom.name"/></td>
+                                <td><span t-field="move.location_id.complete_name"/></td>
+                                <td><span t-field="move.location_dest_id.complete_name"/></td>
+                                <td>
+                                    <t t-foreach="move.move_line_ids" t-as="ml">
+                                        <t t-if="'lot_id' in ml._fields and ml.lot_id">
+                                            <span t-field="ml.lot_id.name"/><br/>
+                                        </t>
+                                    </t>
+                                </td>
+                            </tr>
+                        </t>
+                    </tbody>
+                </table>
+
+                <!-- NOTE -->
+                <t t-if="'note' in o._fields and o.note">
+                    <div class="mt-3">
+                        <strong>Note:</strong>
+                        <div><span t-field="o.note"/></div>
+                    </div>
+                </t>
+
+                <!-- SIGNATURE BLOCKS -->
+                <div class="row mt-5">
+                    <div class="col-6">
+                        <div style="border-top:1px solid #000; width:200px; padding-top:4px;">Prepared By</div>
+                        <div><span t-field="o.user_id.name"/></div>
+                    </div>
+                    <div class="col-6 text-end">
+                        <div style="border-top:1px solid #000; width:200px; padding-top:4px; margin-left:auto;">Authorized Signature</div>
+                        <div><span t-field="o.company_id.name"/></div>
+                    </div>
+                </div>
+            </div>
+        </xpath>
+    </template>
+</odoo>
