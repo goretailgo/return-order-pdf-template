@@ -187,35 +187,58 @@
                         <t t-set="grand_taxable" t-value="0.0"/>
                         <t t-set="grand_gst" t-value="0.0"/>
                         <t t-set="grand_total" t-value="0.0"/>
+
+                        <!-- Build a dict of product_id -> PO line for the linked PO -->
+                        <!-- We look up the matching PO line from o.purchase_id by product -->
+                        <t t-set="linked_po" t-value="'purchase_id' in o._fields and o.purchase_id"/>
+
                         <t t-foreach="o.move_ids" t-as="move">
 
-                            <!-- UNIT PRICE: PO line > move price_unit > standard price -->
+                            <!-- STEP 1: Find the best matching PO line for this move's product -->
+                            <!-- Priority: linked PO (o.purchase_id) line matching product > move.purchase_line_id > standard_price -->
                             <t t-set="unit_price" t-value="0.0"/>
-                            <t t-if="'purchase_line_id' in move._fields and move.purchase_line_id and move.purchase_line_id.price_unit">
-                                <t t-set="unit_price" t-value="move.purchase_line_id.price_unit"/>
-                            </t>
-                            <t t-elif="'price_unit' in move._fields and move.price_unit">
-                                <t t-set="unit_price" t-value="move.price_unit"/>
-                            </t>
-                            <t t-else="">
-                                <t t-set="unit_price" t-value="move.product_id.standard_price or 0.0"/>
-                            </t>
-
-                            <!-- TAXABLE AMOUNT -->
-                            <t t-set="qty_done" t-value="move.quantity or 0.0"/>
-                            <t t-set="taxable_amt" t-value="unit_price * qty_done"/>
-
-                            <!-- GST RATE: sum of tax percentages from PO line taxes -->
                             <t t-set="gst_rate" t-value="0.0"/>
-                            <t t-if="'purchase_line_id' in move._fields and move.purchase_line_id and move.purchase_line_id.tax_ids">
+                            <t t-set="found_po_line" t-value="False"/>
+
+                            <!-- Try to find matching line in the linked PO (o.purchase_id) -->
+                            <t t-if="linked_po">
+                                <t t-foreach="o.purchase_id.order_line" t-as="pol">
+                                    <t t-if="not found_po_line and pol.product_id.id == move.product_id.id">
+                                        <t t-set="unit_price" t-value="pol.price_unit"/>
+                                        <t t-set="found_po_line" t-value="True"/>
+                                        <!-- Get GST rate from this PO line -->
+                                        <t t-foreach="pol.tax_ids" t-as="tax">
+                                            <t t-if="tax.amount_type == 'percent'">
+                                                <t t-set="gst_rate" t-value="gst_rate + tax.amount"/>
+                                            </t>
+                                        </t>
+                                    </t>
+                                </t>
+                            </t>
+
+                            <!-- Fallback 1: use move.purchase_line_id if exists -->
+                            <t t-if="not found_po_line and 'purchase_line_id' in move._fields and move.purchase_line_id">
+                                <t t-set="unit_price" t-value="move.purchase_line_id.price_unit"/>
+                                <t t-set="found_po_line" t-value="True"/>
                                 <t t-foreach="move.purchase_line_id.tax_ids" t-as="tax">
                                     <t t-if="tax.amount_type == 'percent'">
                                         <t t-set="gst_rate" t-value="gst_rate + tax.amount"/>
                                     </t>
                                 </t>
                             </t>
-                            <!-- Fallback: taxes on the product supplier taxes -->
-                            <t t-elif="move.product_id and 'supplier_taxes_id' in move.product_id._fields and move.product_id.supplier_taxes_id">
+
+                            <!-- Fallback 2: move.price_unit -->
+                            <t t-if="not found_po_line and 'price_unit' in move._fields and move.price_unit">
+                                <t t-set="unit_price" t-value="move.price_unit"/>
+                            </t>
+
+                            <!-- Fallback 3: product standard price -->
+                            <t t-if="not found_po_line and not unit_price">
+                                <t t-set="unit_price" t-value="move.product_id.standard_price or 0.0"/>
+                            </t>
+
+                            <!-- Fallback GST from product supplier taxes if still 0 -->
+                            <t t-if="gst_rate == 0.0 and move.product_id and 'supplier_taxes_id' in move.product_id._fields and move.product_id.supplier_taxes_id">
                                 <t t-foreach="move.product_id.supplier_taxes_id" t-as="tax">
                                     <t t-if="tax.amount_type == 'percent'">
                                         <t t-set="gst_rate" t-value="gst_rate + tax.amount"/>
@@ -223,11 +246,13 @@
                                 </t>
                             </t>
 
-                            <!-- GST AMOUNT and LINE TOTAL -->
+                            <!-- CALCULATIONS -->
+                            <t t-set="qty_done" t-value="move.quantity or 0.0"/>
+                            <t t-set="taxable_amt" t-value="unit_price * qty_done"/>
                             <t t-set="gst_amt" t-value="taxable_amt * gst_rate / 100.0"/>
                             <t t-set="line_total" t-value="taxable_amt + gst_amt"/>
 
-                            <!-- ACCUMULATE TOTALS -->
+                            <!-- ACCUMULATE -->
                             <t t-set="grand_taxable" t-value="grand_taxable + taxable_amt"/>
                             <t t-set="grand_gst" t-value="grand_gst + gst_amt"/>
                             <t t-set="grand_total" t-value="grand_total + line_total"/>
