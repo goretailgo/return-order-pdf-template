@@ -192,7 +192,7 @@
                         <!-- We look up the matching PO line from o.purchase_id by product -->
                         <t t-set="linked_po" t-value="'purchase_id' in o._fields and o.purchase_id"/>
 
-                        <t t-foreach="o.move_ids" t-as="move">
+                        <t t-foreach="o.move_ids.filtered(lambda m: m.quantity &gt; 0 and m.state != 'cancel')" t-as="move">
 
                             <!-- STEP 1: Find the best matching PO line for this move's product -->
                             <!-- Priority: linked PO (o.purchase_id) line matching product > move.purchase_line_id > standard_price -->
