@@ -187,26 +187,20 @@
                         <t t-set="grand_taxable" t-value="0.0"/>
                         <t t-set="grand_gst" t-value="0.0"/>
                         <t t-set="grand_total" t-value="0.0"/>
-
-                        <!-- Build a dict of product_id -> PO line for the linked PO -->
-                        <!-- We look up the matching PO line from o.purchase_id by product -->
                         <t t-set="linked_po" t-value="'purchase_id' in o._fields and o.purchase_id"/>
 
                         <t t-foreach="o.move_ids.filtered(lambda m: m.quantity &gt; 0 and m.state != 'cancel')" t-as="move">
 
-                            <!-- STEP 1: Find the best matching PO line for this move's product -->
-                            <!-- Priority: linked PO (o.purchase_id) line matching product > move.purchase_line_id > standard_price -->
                             <t t-set="unit_price" t-value="0.0"/>
                             <t t-set="gst_rate" t-value="0.0"/>
                             <t t-set="found_po_line" t-value="False"/>
 
-                            <!-- Try to find matching line in the linked PO (o.purchase_id) -->
+                            <!-- STEP 1: Match PO line by exact product ID first (most accurate) -->
                             <t t-if="linked_po">
                                 <t t-foreach="o.purchase_id.order_line" t-as="pol">
                                     <t t-if="not found_po_line and pol.product_id.id == move.product_id.id">
                                         <t t-set="unit_price" t-value="pol.price_unit"/>
                                         <t t-set="found_po_line" t-value="True"/>
-                                        <!-- Get GST rate from this PO line -->
                                         <t t-foreach="pol.tax_ids" t-as="tax">
                                             <t t-if="tax.amount_type == 'percent'">
                                                 <t t-set="gst_rate" t-value="gst_rate + tax.amount"/>
@@ -216,7 +210,22 @@
                                 </t>
                             </t>
 
-                            <!-- Fallback 1: use move.purchase_line_id if exists -->
+                            <!-- STEP 2: If no ID match (duplicate product records), match by product NAME -->
+                            <t t-if="linked_po and not found_po_line">
+                                <t t-foreach="o.purchase_id.order_line" t-as="pol2">
+                                    <t t-if="not found_po_line and pol2.product_id.name == move.product_id.name">
+                                        <t t-set="unit_price" t-value="pol2.price_unit"/>
+                                        <t t-set="found_po_line" t-value="True"/>
+                                        <t t-foreach="pol2.tax_ids" t-as="tax">
+                                            <t t-if="tax.amount_type == 'percent'">
+                                                <t t-set="gst_rate" t-value="gst_rate + tax.amount"/>
+                                            </t>
+                                        </t>
+                                    </t>
+                                </t>
+                            </t>
+
+                            <!-- STEP 3: Fallback to move's own PO line -->
                             <t t-if="not found_po_line and 'purchase_line_id' in move._fields and move.purchase_line_id">
                                 <t t-set="unit_price" t-value="move.purchase_line_id.price_unit"/>
                                 <t t-set="found_po_line" t-value="True"/>
@@ -227,17 +236,17 @@
                                 </t>
                             </t>
 
-                            <!-- Fallback 2: move.price_unit -->
+                            <!-- STEP 4: Fallback to move price_unit -->
                             <t t-if="not found_po_line and 'price_unit' in move._fields and move.price_unit">
                                 <t t-set="unit_price" t-value="move.price_unit"/>
                             </t>
 
-                            <!-- Fallback 3: product standard price -->
+                            <!-- STEP 5: Fallback to product standard price -->
                             <t t-if="not found_po_line and not unit_price">
                                 <t t-set="unit_price" t-value="move.product_id.standard_price or 0.0"/>
                             </t>
 
-                            <!-- Fallback GST from product supplier taxes if still 0 -->
+                            <!-- GST fallback from product supplier taxes if still 0 -->
                             <t t-if="gst_rate == 0.0 and move.product_id and 'supplier_taxes_id' in move.product_id._fields and move.product_id.supplier_taxes_id">
                                 <t t-foreach="move.product_id.supplier_taxes_id" t-as="tax">
                                     <t t-if="tax.amount_type == 'percent'">
@@ -252,7 +261,6 @@
                             <t t-set="gst_amt" t-value="taxable_amt * gst_rate / 100.0"/>
                             <t t-set="line_total" t-value="taxable_amt + gst_amt"/>
 
-                            <!-- ACCUMULATE -->
                             <t t-set="grand_taxable" t-value="grand_taxable + taxable_amt"/>
                             <t t-set="grand_gst" t-value="grand_gst + gst_amt"/>
                             <t t-set="grand_total" t-value="grand_total + line_total"/>
@@ -291,7 +299,6 @@
                             </tr>
                         </t>
                     </tbody>
-                    <!-- GRAND TOTAL ROW -->
                     <tfoot>
                         <tr style="background-color:#f2f2f2; font-weight:bold;">
                             <td colspan="7" class="text-end">Grand Total:</td>
